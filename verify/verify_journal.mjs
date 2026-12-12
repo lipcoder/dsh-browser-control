@@ -4,11 +4,13 @@
 //      实例 B——browser_journal 读得到 A 的条目（run 边界清楚），而 browser_audit
 //      只报 B 自己跑的命令（内存账本与磁盘账本分工）。
 //   3) 离线可读：B 没连扩展时 browser_journal 照常工作，失败命令也进 journal。
-//   4) 策略与契约：只读档可查；stateDir 默认值落在用户主目录；render 带 run 头。
+//   4) 策略与契约：只读档可查；stateDir 默认落在 DSH profile 目录（不再是 ~/.dsh-browser-control）；
+//      目录按需创建（没有命令就不留空目录）；render 带 run 头。
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir, homedir } from "node:os";
 import path from "node:path";
-import { Config, apply } from "../lib/index.js";
+import { Config, apply, defaultStateDir } from "../lib/index.js";
 import { Journal, readJournal, JOURNAL_MAX_LINES } from "../src/journal.ts";
 
 let fails = 0;
@@ -62,6 +64,14 @@ const check = (name, ok, detail = "") => {
   check(`启动裁剪到 ${JOURNAL_MAX_LINES} 行（保留最新的）`,
     pruned.trim().split("\n").length === JOURNAL_MAX_LINES && pruned.includes(`"seq":${JOURNAL_MAX_LINES + 5}`) && !pruned.includes('"seq":1,'),
     `${pruned.trim().split("\n").length} lines`);
+
+  const lazyRoot = await mkdtemp(path.join(tmpdir(), "dsh-journal-lazy-"));
+  const lazyDir = path.join(lazyRoot, "state");
+  const lazy = await Journal.open(lazyDir, () => {});
+  check("open 不创建目录（一条命令都没有时不留空目录）", !existsSync(lazyDir), lazyDir);
+  lazy.append(make(1, "ping"));
+  await lazy.close();
+  check("首条命令才创建目录并落盘", existsSync(path.join(lazyDir, "journal.jsonl")), lazyDir);
 }
 
 /* ============ 2. 跨重启恢复 ============ */
@@ -172,7 +182,18 @@ let runAId = null;
 /* ============ 3. 只读档与默认值 ============ */
 {
   const cfg = Config({});
-  check("stateDir 默认落在用户主目录（与启动目录无关）", cfg.stateDir === path.join(homedir(), ".dsh-browser-control"), String(cfg.stateDir));
+  const profileDir = (process.env.DSH_PROFILE_DIR ?? "").trim();
+  check("stateDir 默认落在 DSH profile 下（不再创建 ~/.dsh-browser-control）",
+    cfg.stateDir === defaultStateDir()
+    && path.basename(cfg.stateDir) === "dsh-browser-control"
+    && (profileDir.length === 0 || cfg.stateDir === path.join(profileDir, "dsh-browser-control")),
+    String(cfg.stateDir));
+  check("defaultStateDir 的退路：profile 目录 → DSH_HOME/profiles/<profile> → DSH_HOME → ~/.dsh",
+    defaultStateDir({ DSH_PROFILE_DIR: "/x/profiles/p", DSH_HOME: "/y", DSH_PROFILE: "q" }) === path.resolve("/x/profiles/p/dsh-browser-control")
+    && defaultStateDir({ DSH_HOME: "/y", DSH_PROFILE: "q" }) === path.resolve("/y/profiles/q/dsh-browser-control")
+    && defaultStateDir({ DSH_HOME: "/y" }) === path.resolve("/y/dsh-browser-control")
+    && defaultStateDir({}) === path.join(homedir(), ".dsh", "dsh-browser-control"),
+    String(defaultStateDir({})));
 }
 {
   const dir = await mkdtemp(path.join(tmpdir(), "dsh-journal-ro-"));

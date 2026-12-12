@@ -23,15 +23,17 @@
 |---|---|---|
 | `id` | `browser-bridge` | 插件实例 ID，勿改 |
 | `name` | `@angelky7/dsh-browser-control` | npm 包名，即 Loader 的解析目标 |
-| `config.enabled` | `true` | 默认开启，装好即监听（v1.0.6+）。这里写 `false` 会覆盖 schema 默认值，导致 9777 无监听（issue #4）；想关掉请用下面「覆盖默认值」里的 `merge` 写法 |
+| `config.enabled` | `true` | 默认开启，装好即监听（v1.0.6+）。这里写 `false` 会覆盖 schema 默认值，导致 9777 无监听（issue #4）；想关掉请用下面「覆盖默认值」的整行覆盖写法 |
 | `config.port` | `9777` | 本地桥接服务端口（127.0.0.1，仅监听回环） |
 | `config.token` | `dsh-local` | 扩展与桥接的握手令牌；多用户环境建议改掉 |
+| `config.shotsDir` | `dsh-browser-shots` | 截图/PDF/MHTML 的默认落盘目录；相对路径按进程工作目录解析（dsh 下就是当前 profile 目录） |
+| `config.stateDir` | `$DSH_PROFILE_DIR/dsh-browser-control` | 命令 journal 的落盘目录（`<stateDir>/journal.jsonl`）。默认跟着当前 dsh profile 走，通常是 `~/.dsh/profiles/<名字>/dsh-browser-control`；宿主没导出 `DSH_PROFILE_DIR` 时依次按 `$DSH_HOME/profiles/$DSH_PROFILE`、`$DSH_HOME`、`~/.dsh` 推导。目录按需创建：没有命令写入就不会留下空目录。显式配置优先，可改成任意绝对路径 |
 | `config.readOnly` | `false` | 只读档：开启后拒绝一切会改变页面或浏览器状态的命令（点击/输入/按键/导航/滚动/标签页操作/视口模拟/弹窗策略/清缓冲），只留读页面与读日志。见下「两个闸门」 |
 | `config.allowScript` | `true` | 是否允许 `browser_evaluate` 在页面里执行任意脚本。关掉它仍然可以点击和读页面 —— 单开只读档**不等于**拿掉了任意脚本能力（eval 能做其它工具能做的所有事） |
 
 ## 覆盖默认值
 
-不想改包内文件的话，在你的 profile 覆盖层（`$DSH_HOME/profiles/<名字>/cordis.patch.yml`，它作用在 bundle 层之后）里按 `id` 覆盖 `browser-bridge` 的 config 即可。把要用的字段写全，例如改端口、或者干脆关掉：
+不想改包内文件的话，在你的 profile 覆盖层（`$DSH_HOME/profiles/<名字>/cordis.patch.yml`，它作用在 bundle 层之后）里按 `id` 覆盖 `browser-bridge`。写法是一个带 `id`、不带 `insert` 的 patch 项：
 
 ```yaml
 - id: browser-bridge
@@ -42,8 +44,9 @@
     token: dsh-local
 ```
 
-> dsh 生成的 profile 覆盖层就是「每个条目带一份完整 config」这种写法，照它写最稳妥；
-> 写不全时未列出的字段走哪一层并未在文档里保证，别依赖。
+> **不要写成 `- merge: [...]`。** 当前 Loader 的 patch 方言里没有 `merge` 这种操作，这样的项既没有非空 `id` 也没有 `insert`，会被当成「匹配不到行」直接跳过——配置看着写了，其实没生效。覆盖只有两种：`insert` 追加行，或带 `id` 命中已有行后替换字段。
+>
+> `config` 是**整行替换**，不做深度合并：覆盖层里没写的字段回到插件 schema 的默认值，不会继承 bundle 里那份 config。所以要保留改过的端口、令牌、`stateDir`，就在覆盖层里一并写全。
 
 ## 两个闸门
 
@@ -54,6 +57,8 @@
     readOnly: true      # 只读档：只允许读页面/读日志
     allowScript: false  # 顺便把 browser_evaluate 关掉
 ```
+
+这段同样是整行替换：如果改过 `port` / `token` / `stateDir`，把它们一起写上，否则会回到默认值。
 
 - 被拦的命令**不会发到浏览器**：插件在把命令交给扩展之前就拒绝，副作用为零，错误码是
   `blocked_by_policy`（`effectState=not_started`），文案里写明改哪个字段。

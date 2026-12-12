@@ -90,6 +90,8 @@ dsh plugin --profile web add "file:D:\path\to\dsh-browser-control"
 
 完整字段见 [dsh-config/README.md](../dsh-config/README.md)。
 
+> 覆盖层的 `config` 是**整行替换**（不深度合并）：没写的字段回到 schema 默认值，所以改过端口 / 令牌 / `stateDir` 就一并写上。不要写 `- merge: [...]`——patch 方言里没有这个操作。
+
 > 关掉桥接：`config: { enabled: false }`。不要改包内 `cordis.patch.yml` 的 `enabled: true`——那会盖掉 schema 默认值，表现为装上后 9777 无人监听（issue #4）。
 
 ## 卸载

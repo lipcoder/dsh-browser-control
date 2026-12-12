@@ -177,8 +177,9 @@ export interface Config {
 	shotsDir?: string
 	/**
 	 * Directory the command journal is written to (v1.7.5 session recovery).
-	 * Defaults to `~/.dsh-browser-control` — stable across restarts regardless
-	 * of the process working directory.
+	 * Defaults to `$DSH_PROFILE_DIR/dsh-browser-control` — it follows the active
+	 * dsh profile, so the plugin never creates a dot-directory in the user's
+	 * home. Stable across restarts regardless of the process working directory.
 	 */
 	stateDir?: string
 	/**
@@ -211,13 +212,45 @@ export interface Config {
 	uploadDir?: string
 }
 
+/** Trim an environment variable, treating blank values as unset. */
+function envValue(value: string | undefined): string | undefined {
+	if (value === undefined) return undefined
+	const trimmed = value.trim()
+	return trimmed.length > 0 ? trimmed : undefined
+}
+
+/**
+ * Directory the plugin keeps its own state in (currently the command journal).
+ *
+ * The state belongs to one profile, and dsh exports the active profile
+ * directory to every plugin process, so the default lives beside the rest of
+ * that profile instead of in a dot-directory under the user's home:
+ * `$DSH_PROFILE_DIR/dsh-browser-control`. Hosts that do not export it fall back
+ * to `$DSH_HOME/profiles/<DSH_PROFILE>`, then `$DSH_HOME`, then `~/.dsh` —
+ * never the home directory itself.
+ * @param env - environment snapshot to read (tests pass their own).
+ * @returns absolute default directory for `stateDir`.
+ */
+export function defaultStateDir(env: Record<string, string | undefined> = process.env): string {
+	const profileDir = envValue(env.DSH_PROFILE_DIR)
+	if (profileDir !== undefined) return path.resolve(profileDir, 'dsh-browser-control')
+	const dshHome = envValue(env.DSH_HOME)
+	if (dshHome === undefined) return path.join(homedir(), '.dsh', 'dsh-browser-control')
+	const profile = envValue(env.DSH_PROFILE)
+	if (profile !== undefined && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(profile)) {
+		return path.resolve(dshHome, 'profiles', profile, 'dsh-browser-control')
+	}
+	return path.resolve(dshHome, 'dsh-browser-control')
+}
+
 export const Config: z<Config> = z.object({
 	enabled: z.boolean().default(true),
 	port: z.number().step(1).min(1024).max(65_535).default(9777),
 	token: z.string().default('dsh-local'),
 	shotsDir: z.string().default('dsh-browser-shots'),
-	// 审计账本落盘目录（v1.7.5 会话恢复）。默认放用户主目录，跟 dsh 的启动目录无关。
-	stateDir: z.string().default(path.join(homedir(), '.dsh-browser-control')),
+	// 状态目录跟着 profile 走：默认在 DSH profile 里，不再往用户主目录建
+	// `.dsh-browser-control`。宿主没导出 profile 目录时按 DSH_HOME/DSH_PROFILE 推导。
+	stateDir: z.string().default(defaultStateDir()),
 	readOnly: z.boolean().default(false),
 	allowScript: z.boolean().default(true),
 	allowUpload: z.boolean().default(false),

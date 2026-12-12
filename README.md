@@ -71,14 +71,19 @@ dsh plugin --profile web add "github:angelky7/dsh-browser-control#v1.8.5"
 在 profile 覆盖层（`$DSH_HOME/profiles/<名字>/cordis.patch.yml`）里给 `browser-bridge` 配：
 
 ```yaml
-config:
-  readOnly: true          # 只读：拒绝一切改页面/浏览器状态的命令
-  allowScript: false      # 关掉 browser_evaluate 的任意 JS
-  allowUpload: true       # 默认关；开启后必须配 uploadDir
-  uploadDir: C:\Users\me\uploads
+- id: browser-bridge
+  name: '@angelky7/dsh-browser-control'
+  config:
+    enabled: true
+    port: 9777
+    token: dsh-local
+    readOnly: true          # 只读：拒绝一切改页面/浏览器状态的命令
+    allowScript: false      # 关掉 browser_evaluate 的任意 JS
+    allowUpload: true       # 默认关；开启后必须配 uploadDir
+    uploadDir: C:\Users\me\uploads
 ```
 
-被拦的命令**不会发给浏览器**（零副作用），错误码 `blocked_by_policy`。`browser_upload` 是唯一能把本机文件交给页面的工具：默认关闭，只允许 `uploadDir` 内的文件（符号链接按真实路径判断）。写法与宿主版本差异见 [dsh-config/README.md](dsh-config/README.md)。
+`config` 是**整行替换**，不深度合并：覆盖层里没写的字段回到 schema 默认值，改过什么就一起写上。被拦的命令**不会发给浏览器**（零副作用），错误码 `blocked_by_policy`。`browser_upload` 是唯一能把本机文件交给页面的工具：默认关闭，只允许 `uploadDir` 内的文件（符号链接按真实路径判断）。写法与宿主版本差异见 [dsh-config/README.md](dsh-config/README.md)。
 
 ## 工具清单（30 个）
 

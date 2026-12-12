@@ -69,14 +69,19 @@ Common entry points: `browser_snapshot` first, `browser_read` for the text, `bro
 In your profile override (`$DSH_HOME/profiles/<name>/cordis.patch.yml`), configure `browser-bridge`:
 
 ```yaml
-config:
-  readOnly: true          # refuse everything that changes the page/browser
-  allowScript: false      # turn off arbitrary JS in browser_evaluate
-  allowUpload: true       # off by default; requires uploadDir
-  uploadDir: C:\Users\me\uploads
+- id: browser-bridge
+  name: '@angelky7/dsh-browser-control'
+  config:
+    enabled: true
+    port: 9777
+    token: dsh-local
+    readOnly: true          # refuse everything that changes the page/browser
+    allowScript: false      # turn off arbitrary JS in browser_evaluate
+    allowUpload: true       # off by default; requires uploadDir
+    uploadDir: C:\Users\me\uploads
 ```
 
-Blocked commands are **never sent to the browser** (zero side effects) and fail with `blocked_by_policy`. `browser_upload` is the only tool that can hand local files to a page: off by default, limited to files inside `uploadDir` (symlinks are resolved first). Field reference and host-version differences: [dsh-config/README.md](dsh-config/README.md).
+`config` is replaced wholesale, not deep-merged: fields you omit fall back to the plugin's schema defaults, so restate anything you customized. Blocked commands are **never sent to the browser** (zero side effects) and fail with `blocked_by_policy`. `browser_upload` is the only tool that can hand local files to a page: off by default, limited to files inside `uploadDir` (symlinks are resolved first). Field reference and host-version differences: [dsh-config/README.md](dsh-config/README.md).
 
 ## Tools (30)
 
