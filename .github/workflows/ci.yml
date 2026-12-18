@@ -61,33 +61,52 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -u
-          auth=()
-          if [ -n "${GITHUB_TOKEN:-}" ]; then
-            auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+          # 文档链接指向哪个仓库，就查哪个仓库的 Releases：fork 自己可能一个 Release
+          # 都没有（文档链接仍指向上游的发布资产），拿 $GITHUB_REPOSITORY 会对出满屏死链。
+          repos=$(node verify/verify_release_links.mjs --repos) || exit 1
+          if [ -z "$repos" ]; then
+            echo "文档里没有 release 下载链接"
+            exit 0
           fi
-          # 加时间戳参数绕开 CDN 缓存键：刚建/刚改过的 Release 不应让审计读到旧列表。
-          fetch() {
-            curl -sfL "${auth[@]}" \
-              -H "Accept: application/vnd.github+json" \
-              -H "Cache-Control: no-cache" \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=100&_=$(date +%s)"
-          }
-          ok=0
-          for attempt in 1 2 3; do
-            if fetch > /tmp/releases.json && [ -s /tmp/releases.json ]; then
-              ok=1
-              break
+          repo_list=()
+          while IFS= read -r repo; do
+            if [ -n "$repo" ]; then repo_list+=("$repo"); fi
+          done <<< "$repos"
+          snapshots=()
+          for repo in "${repo_list[@]}"; do
+            # 加时间戳参数绕开 CDN 缓存键：刚建/刚改过的 Release 不应让审计读到旧列表。
+            fetch() {
+              if [ -n "${GITHUB_TOKEN:-}" ]; then
+                curl -sfL -H "Authorization: Bearer $GITHUB_TOKEN" \
+                  -H "Accept: application/vnd.github+json" \
+                  -H "Cache-Control: no-cache" \
+                  "https://api.github.com/repos/$1/releases?per_page=100&_=$(date +%s)"
+              else
+                curl -sfL \
+                  -H "Accept: application/vnd.github+json" \
+                  -H "Cache-Control: no-cache" \
+                  "https://api.github.com/repos/$1/releases?per_page=100&_=$(date +%s)"
+              fi
+            }
+            file="/tmp/releases-${repo//\//_}.json"
+            ok=0
+            for attempt in 1 2 3; do
+              if fetch "$repo" > "$file" && [ -s "$file" ]; then
+                ok=1
+                break
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                echo "releases 列表拉取失败（$repo，第 $attempt 次），10s 后重试"
+                sleep 10
+              fi
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "::error::三次都没能拉到 $repo 的 releases 列表，死链审计没有执行——先查 api.github.com 可达性与令牌配额，别当成链接没问题"
+              exit 1
             fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "releases 列表拉取失败（第 $attempt 次），10s 后重试"
-              sleep 10
-            fi
+            snapshots+=("$file")
           done
-          if [ "$ok" -ne 1 ]; then
-            echo "::error::三次都没能拉到 releases 列表，死链审计没有执行——先查 api.github.com 可达性与令牌配额，别当成链接没问题"
-            exit 1
-          fi
-          node verify/verify_release_links.mjs /tmp/releases.json
+          node verify/verify_release_links.mjs "${snapshots[@]}"
 
   windows:
     # 这个插件的实际宿主平台是 Windows（用户和开发者都在 Windows 上跑 dsh），
