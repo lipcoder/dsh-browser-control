@@ -27,7 +27,7 @@
 | `config.port` | `9777` | 本地桥接服务端口（127.0.0.1，仅监听回环） |
 | `config.token` | `dsh-local` | 扩展与桥接的握手令牌；多用户环境建议改掉 |
 | `config.shotsDir` | `dsh-browser-shots` | 截图/PDF/MHTML 的默认落盘目录；相对路径按进程工作目录解析（dsh 下就是当前 profile 目录） |
-| `config.stateDir` | `$DSH_PROFILE_DIR/dsh-browser-control` | 命令 journal 的落盘目录（`<stateDir>/journal.jsonl`）。默认跟着当前 dsh profile 走，通常是 `~/.dsh/profiles/<名字>/dsh-browser-control`；宿主没导出 `DSH_PROFILE_DIR` 时依次按 `$DSH_HOME/profiles/$DSH_PROFILE`、`$DSH_HOME`、`~/.dsh` 推导。目录按需创建：没有命令写入就不会留下空目录。显式配置优先，可改成任意绝对路径 |
+| `config.stateDir` | 留空 = 自动 | 命令 journal 的落盘目录（`<stateDir>/journal.jsonl`）。留空时激活后取宿主 `profileContext.dir`，落到 `<profile>/dsh-browser-control`（通常是 `~/.dsh/profiles/<名字>/dsh-browser-control`）；拿不到 profile 上下文时依次按 `$DSH_PROFILE_DIR`、`$DSH_HOME/profiles/$DSH_PROFILE`、`$DSH_HOME`、`~/.dsh` 推导。目录按需创建：没有命令写入就不会留下空目录。显式配置优先，可改成任意绝对路径 |
 | `config.readOnly` | `false` | 只读档：开启后拒绝一切会改变页面或浏览器状态的命令（点击/输入/按键/导航/滚动/标签页操作/视口模拟/弹窗策略/清缓冲），只留读页面与读日志。见下「两个闸门」 |
 | `config.allowScript` | `true` | 是否允许 `browser_evaluate` 在页面里执行任意脚本。关掉它仍然可以点击和读页面 —— 单开只读档**不等于**拿掉了任意脚本能力（eval 能做其它工具能做的所有事） |
 

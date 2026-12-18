@@ -25,7 +25,6 @@ import path from 'node:path'
 import { FiberState, type Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { defineTool as defineHostTool, type DefineToolOptions, type ParameterSchemaSpec, type ToolRunContext, type ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
-import type {} from '@deepseek-ai/dsh-invariants'
 import type {} from '@deepseek-ai/dsh-settings'
 import { BridgeServer, cleanupArtifacts, type BridgeInstanceSummary } from './server.ts'
 import { BridgeError, classify } from './errors.ts'
@@ -177,9 +176,10 @@ export interface Config {
 	shotsDir?: string
 	/**
 	 * Directory the command journal is written to (v1.7.5 session recovery).
-	 * Defaults to `$DSH_PROFILE_DIR/dsh-browser-control` — it follows the active
-	 * dsh profile, so the plugin never creates a dot-directory in the user's
-	 * home. Stable across restarts regardless of the process working directory.
+	 * Empty (the default) resolves at activation to `<profile>/dsh-browser-control`
+	 * for the active dsh profile, so the plugin never creates a dot-directory in
+	 * the user's home. An explicit path always wins and is resolved against the
+	 * process working directory.
 	 */
 	stateDir?: string
 	/**
@@ -220,14 +220,14 @@ function envValue(value: string | undefined): string | undefined {
 }
 
 /**
- * Directory the plugin keeps its own state in (currently the command journal).
+ * Environment-only fallback for the plugin's state directory.
  *
- * The state belongs to one profile, and dsh exports the active profile
- * directory to every plugin process, so the default lives beside the rest of
- * that profile instead of in a dot-directory under the user's home:
- * `$DSH_PROFILE_DIR/dsh-browser-control`. Hosts that do not export it fall back
- * to `$DSH_HOME/profiles/<DSH_PROFILE>`, then `$DSH_HOME`, then `~/.dsh` —
- * never the home directory itself.
+ * The primary source is the active profile's directory from the host's
+ * `profileContext` service (see {@link resolveStateDir}): dsh exports
+ * `DSH_PROFILE_DIR` to shell calls, not to the host process. This helper covers
+ * hosts that do export the variables, then falls back to
+ * `$DSH_HOME/profiles/<DSH_PROFILE>`, `$DSH_HOME`, and `~/.dsh` — never the
+ * home directory itself.
  * @param env - environment snapshot to read (tests pass their own).
  * @returns absolute default directory for `stateDir`.
  */
@@ -243,14 +243,36 @@ export function defaultStateDir(env: Record<string, string | undefined> = proces
 	return path.resolve(dshHome, 'dsh-browser-control')
 }
 
+/**
+ * Resolve the effective state directory: an explicit path wins, an empty value
+ * means automatic (the active profile's directory when the host provides
+ * `profileContext`, else the environment fallbacks).
+ * @param configured - `config.stateDir` (empty = automatic).
+ * @param profileDir - active profile directory from `profileContext`, if any.
+ * @param env - environment snapshot for the fallback chain.
+ * @returns the directory to use.
+ */
+export function resolveStateDir(
+	configured: string | undefined,
+	profileDir: string | undefined,
+	env: Record<string, string | undefined> = process.env,
+): string {
+	const explicit = configured?.trim()
+	if (explicit !== undefined && explicit.length > 0) return explicit
+	const profile = profileDir?.trim()
+	if (profile !== undefined && profile.length > 0) return path.resolve(profile, 'dsh-browser-control')
+	return defaultStateDir(env)
+}
+
 export const Config: z<Config> = z.object({
 	enabled: z.boolean().default(true),
 	port: z.number().step(1).min(1024).max(65_535).default(9777),
 	token: z.string().default('dsh-local'),
 	shotsDir: z.string().default('dsh-browser-shots'),
-	// 状态目录跟着 profile 走：默认在 DSH profile 里，不再往用户主目录建
-	// `.dsh-browser-control`。宿主没导出 profile 目录时按 DSH_HOME/DSH_PROFILE 推导。
-	stateDir: z.string().default(defaultStateDir()),
+	// stateDir 为空 = 自动：激活时用宿主 profileContext.dir 算
+	// `<profile>/dsh-browser-control`（不再往用户主目录建 .dsh-browser-control）；
+	// 拿不到 profile 上下文时按 DSH_PROFILE_DIR → DSH_HOME/DSH_PROFILE → DSH_HOME → ~/.dsh 退。
+	stateDir: z.string().default(''),
 	readOnly: z.boolean().default(false),
 	allowScript: z.boolean().default(true),
 	allowUpload: z.boolean().default(false),
@@ -3221,7 +3243,18 @@ function registerSessionsTool(ctx: Context, controller: BridgeController): void 
 
 /** Cordis plugin entry: wire the settings-driven lifecycle plus the model-facing tools. */
 export function apply(ctx: Context, config: Config): void {
-	const resolved = config as Required<Config>
+	// The host process does not necessarily export DSH_PROFILE_DIR (that variable
+	// is for shell calls); the active profile's directory comes from the host's
+	// profileContext service. Empty stateDir = automatic.
+	const profileContext = (ctx as unknown as { get?: (name: string) => unknown }).get?.('profileContext') as
+		| { readonly dir?: unknown }
+		| undefined
+	const profileDir = typeof profileContext?.dir === 'string' ? profileContext.dir : undefined
+	const withStateDir = (value: Config): ResolvedConfig => ({
+		...value,
+		stateDir: resolveStateDir(value.stateDir, profileDir),
+	}) as Required<Config>
+	const resolved = withStateDir(config)
 	if (resolved.enabled && resolved.token.trim().length === 0) {
 		throw new Error('browser-bridge: token must be a non-empty string when enabled')
 	}
@@ -3281,7 +3314,7 @@ export function apply(ctx: Context, config: Config): void {
 			withoutNamespace('register threw')
 			return
 		}
-		current = () => scope.get() as ResolvedConfig
+		current = () => withStateDir(scope.get())
 		ctx.effect(() => () => {
 			// Mirror `isUnloading` from dsh-settings (private): the fiber's own
 			// unload path runs the disposer too, and there re-applying the

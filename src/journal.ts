@@ -7,8 +7,9 @@
  *
  * 隐私与审计同一套：写盘的就是 AuditLog 里那份脱敏后的摘要（输入值/cookie 值已
  * 打码），journal 层不再碰原始参数。文件在 <stateDir>/journal.jsonl，stateDir
- * 默认 $DSH_PROFILE_DIR/dsh-browser-control（跟着 dsh profile 走，不再占用户主
- * 目录），可在 profile 的 browser-bridge 配置里改。
+ * 默认跟着 dsh profile 走（宿主 profileContext.dir → $DSH_PROFILE_DIR → … 的
+ * 回退链，见 index.ts 的 resolveStateDir；不再占用户主目录），可在 profile 的
+ * browser-bridge 配置里改。
  *
  * 目录按需创建：open() 只读、不 mkdir；第一条命令追加时才建目录与文件。这样插件
  * 每次启动（哪怕一条命令都没跑、甚至 enabled:false）不会留下空目录。

@@ -2,12 +2,18 @@
 
 ## Unreleased
 
-**状态目录不再占用用户主目录。** 这一版只改插件侧（`extension/` 未动）。
+**状态目录不再占用用户主目录，并完成 DSH 0.3.0-rc.4 兼容迁移。** 这一版只改插件侧（`extension/` 未动）。
 
-- **`stateDir` 默认跟着 profile 走**：默认值从 `~/.dsh-browser-control` 改为 `$DSH_PROFILE_DIR/dsh-browser-control`（通常是 `~/.dsh/profiles/<名字>/dsh-browser-control`），与截图、会话等 profile 数据放在一起。宿主没导出 `DSH_PROFILE_DIR` 时依次按 `$DSH_HOME/profiles/$DSH_PROFILE`、`$DSH_HOME`、`~/.dsh` 推导，不再在 home 下建插件目录。配置项本身没变，显式写 `stateDir` 仍然优先（旧配置里存过旧默认值的，记得改掉或删掉该字段）。旧账本格式不变，可整体搬过去（`mv ~/.dsh-browser-control ~/.dsh/profiles/<名字>/dsh-browser-control`）再删掉旧目录。
+- **`stateDir` 默认跟着 profile 走**：`stateDir` 默认改为留空 = 自动，激活时取宿主 `profileContext.dir` 算 `~/.dsh/profiles/<名字>/dsh-browser-control`，与截图、会话等 profile 数据放在一起。（实测 DSH 0.3 的**宿主进程**并没有 `DSH_PROFILE_DIR`——那是 `dsh-shell-env` 给 shell 的变量；拿不到 `profileContext` 的老宿主才依次按 `$DSH_PROFILE_DIR` → `$DSH_HOME/profiles/$DSH_PROFILE` → `$DSH_HOME` → `~/.dsh` 推导。）显式写 `stateDir` 仍然优先（旧配置里存过旧默认值的，记得改掉或删掉该字段）。旧账本格式不变，可整体搬过去（`mv ~/.dsh-browser-control ~/.dsh/profiles/<名字>/dsh-browser-control`）再删掉旧目录。
 - **没有命令就不落盘**：`Journal.open()` 不再无条件 `mkdir`；`<stateDir>` 与 `journal.jsonl` 在第一条命令追加时才创建。因此插件每次启动（一条命令没跑、甚至 `enabled:false`）不会留下空目录。坏 `stateDir`（指向文件 / 没权限）仍在打开时报错并按原样降级为纯内存审计，`journal: {enabled:false, error}` 的回执不变。
 - **文档修正**：`dsh-config/README.md` 与 `cordis.patch.yml` 里教过的 `- merge: [...]` 在当前 Loader patch 方言里不存在（没有 `id`/`insert` 的项会被当作「匹配不到行」跳过）。覆盖写法改为带 `id` 的整行替换，并写明 `config` 是整行替换、不深度合并；`README.md` / `README.en.md` 的安全开关示例也补成完整的 patch 项。
 - **台子**：`verify_journal.mjs` 增加「open 不创建目录 / 首条命令才落盘」与 `defaultStateDir` 退路断言；默认值断言改为 DSH profile 目录。
+
+### DSH 0.3.0-rc.4 兼容
+
+- **兼容声明改用 `engines.dsh`**：`"engines": { "dsh": "^0.3.0-rc.4" }`。0.2.1-alpha.3 起宿主门禁先读它，写了它就不再拿 `@deepseek-ai/dsh-*` 的 peerDependencies 判版本；0.3.0-rc.4 的真实门禁实测通过。peerDependencies 对齐 `@deepseek-ai/dsh-tools` / `dsh-settings` `^0.3.0-rc.4`、`@deepseek-ai/cordis` `^4.2.1`，devDependencies 钉 `0.3.0-rc.4` / `4.2.1`，schemastery 升到 `~3.20.1`。
+- **移除 `./invariant` 配套**：DSH 0.2.0-rc.2 起 `@deepseek-ai/dsh-invariants` 与各包的 `./invariant` 子路径已从运行时删除。删掉 `src/invariant.ts`、对应 `lib` 产物、`exports["./invariant"]`、依赖项、`tsdown` 第二个入口和 `import type {} from '@deepseek-ai/dsh-invariants'`。本插件本来就没有运行时 invariant。
+- **台子**：`verify_peers.mjs` 按新门禁检查 `engines.dsh`，并禁止残留的 invariant 声明；`CONTRIBUTING.md` / 英文版同步改写兼容门禁的说明。
 
 ## v1.8.5 (2026-12-03)
 

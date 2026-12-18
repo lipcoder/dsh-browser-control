@@ -236,7 +236,7 @@ Chrome 对非前台标签页的 `setTimeout` 强制钳制到 ≥1s。长任务�
 
 | 维度 | 行为 |
 |---|---|
-| 存哪 | `<stateDir>/journal.jsonl`，一条命令一行 JSON；`stateDir` 默认跟着 dsh profile 走：`$DSH_PROFILE_DIR/dsh-browser-control`（即 `~/.dsh/profiles/<名字>/dsh-browser-control`），宿主没导出时依次按 `$DSH_HOME/profiles/$DSH_PROFILE`、`$DSH_HOME`、`~/.dsh` 推导；可在 profile 的 browser-bridge 配置里改 |
+| 存哪 | `<stateDir>/journal.jsonl`，一条命令一行 JSON；`stateDir` 留空（默认）时在激活时取宿主 `profileContext.dir` → `<profile>/dsh-browser-control`（即 `~/.dsh/profiles/<名字>/dsh-browser-control`）；拿不到 profile 上下文才按 `$DSH_PROFILE_DIR` → `$DSH_HOME/profiles/$DSH_PROFILE` → `$DSH_HOME` → `~/.dsh` 退。显式配置优先，可在 profile 的 browser-bridge 配置里改 |
 | 建目录时机 | 启动时只读已有账本，**不 mkdir**；`<stateDir>` 与 `journal.jsonl` 在第一条命令追加时才创建。所以一条命令都没跑、甚至 `enabled:false` 时不会留下空目录。`stateDir` 指向文件/没权限仍在打开时报错，降级为纯内存审计 |
 | 写什么 | 与 `browser_audit` 同一条目（同一套脱敏：输入值/cookie 值打码、令牌类键打码、URL 查询值与敏感片段打码、错误文本里的 URL 打码、eval 表达式截断、摘要 300 字符）+ `run`（本次插件启动时刻，跨运行分组靠它）。写盘是排队异步追加，**写失败不阻塞命令**，只告警一次 |
 | 上限 | 1000 行，**启动时**裁掉最旧的（运行中纯追加）；坏行（截断/手改坏）读到就跳过，一本账不会因一行烂掉全废 |

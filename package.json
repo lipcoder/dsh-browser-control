@@ -10,16 +10,11 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
-    "./invariant": {
-      "types": "./lib/types/invariant.d.ts",
-      "default": "./lib/invariant.js"
-    },
     "./package.json": "./package.json"
   },
   "files": [
     "cordis.patch.yml",
     "lib/index.js",
-    "lib/invariant.js",
     "lib/types/**/*.js",
     "lib/types/**/*.d.ts",
     "README.md",
@@ -28,6 +23,9 @@
     "LICENSE"
   ],
   "license": "AGPL-3.0-only",
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -63,19 +61,17 @@
     "websocket"
   ],
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.4",
-    "@deepseek-ai/dsh-invariants": "0.2.0-rc.2 || >=0.1.0-rc.1 <0.3.0-0",
-    "@deepseek-ai/dsh-settings": "0.2.0-rc.2 || >=0.1.0-rc.1 <0.3.0-0",
-    "@deepseek-ai/dsh-tools": "0.2.0-rc.2 || >=0.1.0-rc.1 <0.3.0-0"
+    "@deepseek-ai/cordis": "^4.2.1",
+    "@deepseek-ai/dsh-settings": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.4"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.18.4"
+    "@deepseek-ai/schemastery": "~3.20.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "~4.0.4",
-    "@deepseek-ai/dsh-invariants": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-settings": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-tools": "0.2.0-rc.2",
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-settings": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
     "@types/node": "^22.20.0",
     "publint": "^0.3.21",
     "semver": "^7.8.5",

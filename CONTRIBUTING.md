@@ -47,12 +47,10 @@ node verify/verify_release_links.mjs /tmp/releases.json
 - cordis 的 `ctx.effect(execute, label)`，`execute` 的**返回值**才是 teardown 函数，所以注册 disposer 写成 `ctx.effect(() => dispose, 'label')`。
 - 桥接的 Token 是唯一的实际边界，回环绑定不是。任何放宽 HTTP 面的改动都要同时考虑 `Origin` 与 `Host`（WebSocket 握手不受 CORS 约束）。
 - **本机 `npm config get registry` 指的是 `registry.npmmirror.com`，它会滞后。** 判断「npm 上到底有没有某个版本」必须显式走官方源：`npm view <pkg> versions --registry=https://registry.npmjs.org/`，或直接 `curl https://registry.npmjs.org/<转义后的包名>`。踩过一次：拿镜像的结果断言「1.0.9 从没发布」，而官方源文档里它是 `2026-10-10T13:42:43Z` 就发出去了。
-- **一条 peer 范围有两个读法完全不同的消费者，必须同时过两关。**
-  - 宿主门禁（`@deepseek-ai/dsh-app-boot`，实测 `lib/index.js:294-300`）：只看名字为 `@deepseek-ai/dsh` / `@deepseek-ai/dsh-*` 的 peer，拿**宿主版本号**做 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`，不过就 throw（`:931`）→ 整个插件 bundle 被跳过，要 `dsh plugin allow-version` 才救得回来。`cordis` / `schemastery` 不在这套筛选里。
-  - 包管理器（pnpm / npm，默认语义**不带** includePrerelease）：拿**包自己的版本列表**匹配。semver 的预发布规则是「范围里得有同 `[major,minor,patch]` 元组的预发布比较符」，而 `@deepseek-ai/dsh-*` 全族没有任何稳定版（`latest` 停在 `0.0.1-rc.1`，真版本在 `next`/`alpha`）。
-  - 两个坑各朝一边：`">=0.1.0-rc.1 <0.3.0-0"` 这种宽范围门禁全过，但解析器最大只给到 **0.1.0-rc.8**（v1.0.8 就这么写的，锁文件因此把宿主 API 钉在半年前那代）；只钉 `"0.2.0-rc.2"` 解析器满意，但 0.1.7 / 0.2.1 宿主会被判不兼容而整个跳过。**能同时过的写法是两条并列**：`0.2.0-rc.2 || >=0.1.0-rc.1 <0.3.0-0`——精确支当锚点，宽支给门禁放行。判据用 `npm view "<pkg>@<range>" version` 和宿主任意版本的 `satisfies(..., {includePrerelease:true})` 各跑一遍，别心算。
-- **不要加 `engines.node`。** 官方 dsh 插件一个都没写，Node 版本归宿主决定，留着它只是给 `engine-strict` 的用户多摆一个会拒绝安装的开关（宿主门禁实测根本不读 engines）。
-- 宿主注入的包（cordis / dsh-tools / dsh-settings / dsh-invariants）**只能是 peer**，不能同时出现在 `dependencies`——装出第二份宿主包会让服务注入/工具注册失效。纯工具库 `@deepseek-ai/schemastery` 反过来必须是 `dependencies`（官方插件也是这么做的，`~3.18.4`）。宿主换代时要手动把精确锚点改成新一代（`verify_peers.mjs` 会用宿主同款 semver 把两关都跑一遍并拦住改错）。
+- **DSH 兼容门禁先读 `engines.dsh`（0.2.1-alpha.3 起）。** 写了它，`@deepseek-ai/dsh*` 的 peerDependencies 对门禁就完全不起作用；没写才逐个查 peer。门禁用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`，所以预发布版也要写进范围里：当前是 `"engines": { "dsh": "^0.3.0-rc.4" }`，接受 0.3.0-rc.4、后续 0.3.0-rc.x 与 0.3.x。实测实现在 `@deepseek-ai/dsh-app-boot/src/plugin-compatibility.ts` 的 `unmetRequirements`；`verify_peers.mjs` 用宿主同款 semver 跑一遍。
+- **peer 范围仍有两个读者**：宿主门禁（有 engines.dsh 时不看 peer）和包管理器（pnpm / npm 默认语义**不带** includePrerelease）。所以 peerDependencies 写当前宿主世代的 `^` 范围（`^0.3.0-rc.4`），devDependencies 钉实际构建用的版本（0.3.0-rc.4）；本 profile 的 pnpm 已设 `autoInstallPeers: false`，不会自动拉一份旧宿主包。
+- **不要加 `engines.node`。** 官方 dsh 插件一个都没写，Node 版本归宿主决定，留着它只是给 `engine-strict` 的用户多摆一个会拒绝安装的开关（门禁不读它）。
+- 宿主注入的包（cordis / dsh-tools / dsh-settings）**只能是 peer**，不能同时出现在 `dependencies`——装出第二份宿主包会让服务注入/工具注册失效。`@deepseek-ai/dsh-invariants` 在 DSH 0.2.0-rc.2 已从运行时移除，配套的 `<package>/invariant` 子路径也不再有：别加回依赖或导出，源码里也不要留 `./invariant` 入口。纯工具库 `@deepseek-ai/schemastery` 反过来必须是 `dependencies`（官方插件也是这么做的，`~3.20.1`）。
 
 ## 提交规范
 

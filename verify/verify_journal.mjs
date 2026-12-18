@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir, homedir } from "node:os";
 import path from "node:path";
-import { Config, apply, defaultStateDir } from "../lib/index.js";
+import { Config, apply, defaultStateDir, resolveStateDir } from "../lib/index.js";
 import { Journal, readJournal, JOURNAL_MAX_LINES } from "../src/journal.ts";
 
 let fails = 0;
@@ -182,13 +182,17 @@ let runAId = null;
 /* ============ 3. 只读档与默认值 ============ */
 {
   const cfg = Config({});
-  const profileDir = (process.env.DSH_PROFILE_DIR ?? "").trim();
-  check("stateDir 默认落在 DSH profile 下（不再创建 ~/.dsh-browser-control）",
-    cfg.stateDir === defaultStateDir()
-    && path.basename(cfg.stateDir) === "dsh-browser-control"
-    && (profileDir.length === 0 || cfg.stateDir === path.join(profileDir, "dsh-browser-control")),
-    String(cfg.stateDir));
-  check("defaultStateDir 的退路：profile 目录 → DSH_HOME/profiles/<profile> → DSH_HOME → ~/.dsh",
+  check("stateDir 默认为空 = 自动（激活时再由 profileContext 解析，不写死主目录）", cfg.stateDir === "", String(cfg.stateDir));
+  check("自动 stateDir：profileContext.dir 优先；显式路径永远优先",
+    resolveStateDir("", "/x/profiles/p") === path.resolve("/x/profiles/p/dsh-browser-control")
+    && resolveStateDir("   ", "/x/profiles/p") === path.resolve("/x/profiles/p/dsh-browser-control")
+    && resolveStateDir("/custom/state", "/x/profiles/p") === "/custom/state",
+    String(resolveStateDir("", "/x/profiles/p")));
+  check("没有 profileContext 时才回退到 env（不再落到 home 根）",
+    resolveStateDir("", undefined, { DSH_PROFILE_DIR: "/x/profiles/p" }) === path.resolve("/x/profiles/p/dsh-browser-control")
+    && resolveStateDir("", undefined, {}) === path.join(homedir(), ".dsh", "dsh-browser-control"),
+    String(resolveStateDir("", undefined, {})));
+  check("defaultStateDir 的退路：DSH_PROFILE_DIR → DSH_HOME/profiles/<profile> → DSH_HOME → ~/.dsh",
     defaultStateDir({ DSH_PROFILE_DIR: "/x/profiles/p", DSH_HOME: "/y", DSH_PROFILE: "q" }) === path.resolve("/x/profiles/p/dsh-browser-control")
     && defaultStateDir({ DSH_HOME: "/y", DSH_PROFILE: "q" }) === path.resolve("/y/profiles/q/dsh-browser-control")
     && defaultStateDir({ DSH_HOME: "/y" }) === path.resolve("/y/dsh-browser-control")

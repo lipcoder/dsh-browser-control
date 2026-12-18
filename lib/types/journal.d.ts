@@ -13,13 +13,14 @@ export interface JournalFilter {
 }
 /**
  * 打开（并按需裁剪）一个 journal 目录。
- * @param stateDir - 目录（不存在会创建）；journal 文件是 `<stateDir>/journal.jsonl`。
+ * @param stateDir - journal 所在目录（不存在时不创建，第一条命令追加时才建）；文件是 `<stateDir>/journal.jsonl`。
  * @param log - 一行式日志；打开/裁剪的结论写进去。
  * @returns 带 run 编号的追加器；`close()` 等所有在途写入落盘。
  */
 export declare class Journal {
     /** 这次运行的编号：启动时刻（毫秒精度；秒级精度下两次启动同秒会撞号）。 */
     readonly runId: string;
+    private readonly dir;
     private readonly file;
     private readonly log;
     private chain;
@@ -28,6 +29,7 @@ export declare class Journal {
     static open(stateDir: string, log: (line: string) => void): Promise<Journal>;
     /**
      * 追加一条（异步、排队写；失败只告警一次，绝不阻塞命令路径）。
+     * 目录与文件在这里按需创建——没有命令就没有磁盘痕迹。
      * @param entry - AuditLog 刚记下的条目（参数已脱敏）。
      */
     append(entry: AuditEntry): void;

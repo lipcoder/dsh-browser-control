@@ -44,8 +44,10 @@ export interface Config {
     shotsDir?: string;
     /**
      * Directory the command journal is written to (v1.7.5 session recovery).
-     * Defaults to `~/.dsh-browser-control` — stable across restarts regardless
-     * of the process working directory.
+     * Empty (the default) resolves at activation to `<profile>/dsh-browser-control`
+     * for the active dsh profile, so the plugin never creates a dot-directory in
+     * the user's home. An explicit path always wins and is resolved against the
+     * process working directory.
      */
     stateDir?: string;
     /**
@@ -77,6 +79,29 @@ export interface Config {
      */
     uploadDir?: string;
 }
+/**
+ * Environment-only fallback for the plugin's state directory.
+ *
+ * The primary source is the active profile's directory from the host's
+ * `profileContext` service (see {@link resolveStateDir}): dsh exports
+ * `DSH_PROFILE_DIR` to shell calls, not to the host process. This helper covers
+ * hosts that do export the variables, then falls back to
+ * `$DSH_HOME/profiles/<DSH_PROFILE>`, `$DSH_HOME`, and `~/.dsh` — never the
+ * home directory itself.
+ * @param env - environment snapshot to read (tests pass their own).
+ * @returns absolute default directory for `stateDir`.
+ */
+export declare function defaultStateDir(env?: Record<string, string | undefined>): string;
+/**
+ * Resolve the effective state directory: an explicit path wins, an empty value
+ * means automatic (the active profile's directory when the host provides
+ * `profileContext`, else the environment fallbacks).
+ * @param configured - `config.stateDir` (empty = automatic).
+ * @param profileDir - active profile directory from `profileContext`, if any.
+ * @param env - environment snapshot for the fallback chain.
+ * @returns the directory to use.
+ */
+export declare function resolveStateDir(configured: string | undefined, profileDir: string | undefined, env?: Record<string, string | undefined>): string;
 export declare const Config: z<Config>;
 /** Cordis plugin entry: wire the settings-driven lifecycle plus the model-facing tools. */
 export declare function apply(ctx: Context, config: Config): void;
